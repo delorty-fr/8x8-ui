@@ -210,21 +210,8 @@
 .catIcons {
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: stretch;
   flex-grow: 1;
-}
-
-.pageNav-action {
-  border: none;
-  background: none;
-  font-size: xxx-large;
-  color: #e5e5e5;
-}
-
-/* The Material Symbols class sets its own font-size (24px); override it for the page-nav
-   chevrons with a more specific selector so they render large. */
-.catIcons > .pageNav-action {
-  font-size: 3.5rem;
 }
 
 .iconPreviewPage {
@@ -431,6 +418,21 @@
   margin: auto;
 }
 
+/* Infinite-scroll sentinel: always the last child of the grid (what the IntersectionObserver
+   watches to load the next slice) and the home of the "loading more" spinner. It spans the full
+   grid width so it sits below the tiles rather than squeezing into a flex/grid cell. */
+.iconPreviewSentinel {
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 0;
+}
+.iconPreviewSentinel.loading { min-height: 48px; }
+.iconPreviewSentinel > .sk-pulse { display: none; }
+.iconPreviewSentinel.loading > .sk-pulse { display: block; }
+
 .icon-cell-small {
   width: var(--pixel-s);
   height: var(--pixel-s);
@@ -507,7 +509,6 @@
   .searchBarField { width: 100%; }
 
   .iconPreviewPage { gap: 8px; padding: 8px; }
-  .catIcons > .pageNav-action { font-size: 2.6rem; }
 
   /* Keep the brightness popup on-screen (don't let it overflow the right edge). */
   .brightness-action { margin: 20px; }
@@ -595,8 +596,8 @@
      (.MM8x8-scoped to match the stronger desktop hide rule.) */
   .MM8x8 .browseClose { display: flex; flex: 0 0 auto; }
 
-  /* Browse grid: smaller LEDs laid out in a tidy 2-column grid (instead of the single wide column
-     the flex-wrap collapsed to once the page chevrons ate the width). */
+  /* Browse grid: smaller LEDs laid out in a tidy 2-column grid, lazy-loading more rows as the
+     user scrolls the overlay. */
   .browsePanel { --pixel-s: 8px; }
   .browsePanel .iconPreviewPage {
     display: grid;
@@ -605,8 +606,6 @@
     align-content: start;
     gap: 10px;
   }
-  /* Give the grid more room by trimming the page-nav chevrons on the browse page. */
-  .browsePanel .catIcons > .pageNav-action { font-size: 2rem; }
 }
 
 /* Very small phones: shrink the medium (current/selected) preview a touch more. */

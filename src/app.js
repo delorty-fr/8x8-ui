@@ -33,8 +33,8 @@
     var app = {
       prop: {
         icons: [],
-        pageIndex: 0,
-        lastPageIndex: 0,
+        isLoadingMore: false,
+        allLoaded: false,
         catIconsCount: 0,
         currentIcon: null,
         selectedIcon: null,
@@ -84,6 +84,7 @@
     app.destroy = function () {
       if (app._timer) { clearInterval(app._timer); app._timer = null; }
       if (app._menuOutsideClick) { document.removeEventListener('click', app._menuOutsideClick); app._menuOutsideClick = null; }
+      app.teardownInfiniteScroll();
       clearTimeout(app._searchDebounce);
       container.innerHTML = '';
     };
@@ -113,6 +114,8 @@
     app._onError = function (err) {
       log('8x8-ui error', err);
       app.prop.isSaving = false;
+      app.prop.isLoadingMore = false;
+      app.updateLoadMoreSpinner();
       app.prop.isPowerBusy = false;
       app.prop.isBrightnessBusy = false;
       app.updateBrightnessMenu();
@@ -193,23 +196,31 @@
       app.sendGetCurrentIcon();
     };
     app._onCategoryIcons = function (payload) {
-      if (payload != null && Array.isArray(payload)) app.prop.icons = payload;
-      app.renderGrid();
+      var slice = (payload != null && Array.isArray(payload)) ? payload : [];
+      app._appendSlice(slice);
     };
     app._onSearch = function (payload) {
+      var slice = [];
       if (payload != null) {
         app.prop.catIconsCount = payload.iconsCount;
-        app.prop.lastPageIndex = Math.max(0, Math.ceil(app.prop.catIconsCount / iconsPerPage) - 1);
-        app.prop.icons = Array.isArray(payload.icons) ? payload.icons : [];
-        app.renderGrid();
+        slice = Array.isArray(payload.icons) ? payload.icons : [];
       }
+      app._appendSlice(slice);
+    };
+    // Append a freshly-fetched slice and mark the list exhausted once a short (or empty)
+    // slice comes back — this detects the end independently of the total count, so it also
+    // handles empty categories / zero-result searches without re-fetching on every scroll.
+    app._appendSlice = function (slice) {
+      app.prop.icons = app.prop.icons.concat(slice);
+      if (slice.length < iconsPerPage) app.prop.allLoaded = true;
+      app.prop.isLoadingMore = false;
+      app.renderGrid(true);
     };
     app._onCategoryDetails = function (payload) {
       if (payload != null) {
         app.prop.iconAnimationIndex = 0;
         app.prop.catIconsCount = payload.iconsCount;
-        app.prop.lastPageIndex = Math.ceil(app.prop.catIconsCount / iconsPerPage) - 1;
-        app.refreshCurrentPageIcons();
+        app.loadNextSlice();
       }
     };
     app._onCategories = function (payload) {
@@ -267,21 +278,33 @@
       }
     };
     app.applyFilter = function () {
-      app.prop.pageIndex = 0;
+      app.resetGrid();
       if (app.hasQuery()) {
-        app.refreshCurrentPageIcons();
+        app.setGridLoading();
+        app.loadNextSlice();
       } else if (app.prop.currentCategoryName) {
         app.reloadCategory();
       } else {
-        app.prop.icons = [];
         app.renderGrid();
       }
     };
 
     // --- paging / category ------------------------------------------------------------------------
-    app.refreshCurrentPageIcons = function () {
-      app.setGridLoading();
-      var startIndex = iconsPerPage * app.prop.pageIndex;
+    // Clear the loaded list and reset the infinite-scroll state; used whenever the result set
+    // changes wholesale (category switch, new search, filter change).
+    app.resetGrid = function () {
+      app.prop.icons = [];
+      app.prop.catIconsCount = 0;
+      app.prop.allLoaded = false;
+      app.prop.isLoadingMore = false;
+    };
+    // Fetch the next slice of icons (starting just past what's already loaded) and append it.
+    // Triggered by infinite scroll and by the initial load of a category/search.
+    app.loadNextSlice = function () {
+      if (app.prop.isLoadingMore || app.prop.allLoaded) return;
+      app.prop.isLoadingMore = true;
+      app.updateLoadMoreSpinner();
+      var startIndex = app.prop.icons.length;
       var endIndex = startIndex + iconsPerPage - 1;
       if (app.hasQuery()) {
         api.search(app.prop.searchQuery.trim(), app.prop.currentCategoryName || null, startIndex, endIndex)
@@ -292,9 +315,7 @@
       }
     };
     app.reloadCategory = function () {
-      app.prop.icons = [];
-      app.prop.catIconsCount = 0;
-      app.prop.lastPageIndex = 0;
+      app.resetGrid();
       app.setGridLoading();
       api.getCategoryDetails(app.prop.currentCategoryName).then(app._onCategoryDetails).catch(app._onError);
     };
@@ -305,11 +326,12 @@
           app.refs.catButtons[name].className = (name === categoryName) ? 'currentCatNav-action' : '';
         });
       }
-      app.prop.pageIndex = 0;
       app.prop.selectedIcon = null;
       app.renderTopPanel();
       if (app.hasQuery()) {
-        app.refreshCurrentPageIcons();
+        app.resetGrid();
+        app.setGridLoading();
+        app.loadNextSlice();
       } else {
         app.reloadCategory();
       }
@@ -622,29 +644,12 @@
     app.buildCatIcons = function () {
       var previewDiv = document.createElement('div');
       previewDiv.className = 'catIcons';
-      var prevIconPageButton = document.createElement('button');
-      prevIconPageButton.className = 'material-symbols-outlined pageNav-action';
-      prevIconPageButton.textContent = String.fromCharCode(0xe5cb);   // chevron_left
-      prevIconPageButton.onclick = function () {
-        app.prop.pageIndex = app.prop.pageIndex - 1;
-        app.refreshCurrentPageIcons();
-      };
-      app.refs.prevBtn = prevIconPageButton;
-      var nextIconPageButton = document.createElement('button');
-      nextIconPageButton.className = 'material-symbols-outlined pageNav-action';
-      nextIconPageButton.textContent = String.fromCharCode(0xe5cc);   // chevron_right
-      nextIconPageButton.onclick = function () {
-        app.prop.pageIndex = app.prop.pageIndex + 1;
-        app.refreshCurrentPageIcons();
-      };
-      app.refs.nextBtn = nextIconPageButton;
       var page = document.createElement('div');
       page.className = 'iconPreviewPage';
       app.refs.iconPreviewPage = page;
-      previewDiv.appendChild(prevIconPageButton);
       previewDiv.appendChild(page);
-      previewDiv.appendChild(nextIconPageButton);
       app.renderGrid();
+      app.setupInfiniteScroll();
       return previewDiv;
     };
 
@@ -655,19 +660,32 @@
       app.iconPreviews = [];
       app.gridAnimated = [];
       app.refs.selectedGridEl = null;
+      app.releaseSentinel();
       var pulse = document.createElement('div');
       pulse.className = 'sk-pulse';
       page.appendChild(pulse);
     };
 
-    app.renderGrid = function () {
+    // Render the grid. With `append`, only the icons not yet rendered are built and added to the
+    // end (infinite scroll); otherwise the grid is rebuilt from scratch. A fresh render also runs
+    // when nothing is on screen yet (e.g. right after setGridLoading's spinner), which clears it.
+    app.renderGrid = function (append) {
       var page = app.refs.iconPreviewPage;
       if (!page) return;
-      page.innerHTML = '';
-      app.iconPreviews = [];
-      app.gridAnimated = [];
-      app.refs.selectedGridEl = null;
-      (app.prop.icons || []).forEach(function (icon) {
+      var startFrom;
+      if (!append || app.iconPreviews.length === 0) {
+        page.innerHTML = '';
+        app.iconPreviews = [];
+        app.gridAnimated = [];
+        app.refs.selectedGridEl = null;
+        app.releaseSentinel();
+        startFrom = 0;
+      } else {
+        startFrom = app.iconPreviews.length;
+      }
+      var icons = app.prop.icons || [];
+      for (var i = startFrom; i < icons.length; i++) {
+        var icon = icons[i];
         var grid = app.buildIconPreview(icon, true, 'small');
         if (app.prop.selectedIcon != null && app.prop.selectedIcon === icon) {
           grid.classList.add('selected');
@@ -676,9 +694,74 @@
         app.iconPreviews.push({ icon: icon, gridEl: grid });
         if (icon.isAnimation) app.gridAnimated.push(grid);
         page.appendChild(grid);
-      });
-      if (app.refs.prevBtn) app.refs.prevBtn.disabled = app.prop.pageIndex === 0;
-      if (app.refs.nextBtn) app.refs.nextBtn.disabled = app.prop.pageIndex === app.prop.lastPageIndex;
+      }
+      app.ensureSentinel();
+    };
+
+    // --- infinite scroll --------------------------------------------------------------------------
+    // A sentinel kept as the last child of the scroll area: observing it is how we detect the user
+    // has scrolled near the bottom, and it doubles as the "loading more" spinner.
+    // Drop the current sentinel (and stop observing it) before the grid is cleared/rebuilt, so the
+    // observer never holds on to a detached node.
+    app.releaseSentinel = function () {
+      if (app._io && app.refs.gridSentinel) app._io.unobserve(app.refs.gridSentinel);
+      app.refs.gridSentinel = null;
+    };
+    app.ensureSentinel = function () {
+      var page = app.refs.iconPreviewPage;
+      if (!page) return;
+      if (!app.refs.gridSentinel) {
+        var sentinel = document.createElement('div');
+        sentinel.className = 'iconPreviewSentinel';
+        var pulse = document.createElement('div');
+        pulse.className = 'sk-pulse';
+        sentinel.appendChild(pulse);
+        app.refs.gridSentinel = sentinel;
+      }
+      page.appendChild(app.refs.gridSentinel);   // (re)position it after the newest tiles
+      app.updateLoadMoreSpinner();
+      if (app._io) {
+        // Re-observe so that, if the sentinel is still on screen after appending (content didn't
+        // fill the viewport), the observer fires again and the next slice loads — until it's full
+        // or everything is loaded.
+        app._io.unobserve(app.refs.gridSentinel);
+        if (!app.prop.allLoaded) app._io.observe(app.refs.gridSentinel);
+      }
+    };
+
+    app.updateLoadMoreSpinner = function () {
+      if (app.refs.gridSentinel) {
+        app.refs.gridSentinel.classList.toggle('loading', !!app.prop.isLoadingMore);
+      }
+    };
+
+    app.setupInfiniteScroll = function () {
+      app.teardownInfiniteScroll();
+      var page = app.refs.iconPreviewPage;
+      if (!page) return;
+      if (typeof IntersectionObserver !== 'undefined') {
+        app._io = new IntersectionObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting) { app.loadNextSlice(); break; }
+          }
+        }, { root: page, rootMargin: '200px' });
+        if (app.refs.gridSentinel && !app.prop.allLoaded) app._io.observe(app.refs.gridSentinel);
+      } else {
+        // Fallback for environments without IntersectionObserver (e.g. the jsdom smoke test): load
+        // the next slice when the user scrolls near the bottom of the grid.
+        app._onGridScroll = function () {
+          if (page.scrollTop + page.clientHeight >= page.scrollHeight - 200) app.loadNextSlice();
+        };
+        page.addEventListener('scroll', app._onGridScroll);
+      }
+    };
+
+    app.teardownInfiniteScroll = function () {
+      if (app._io) { app._io.disconnect(); app._io = null; }
+      if (app._onGridScroll && app.refs.iconPreviewPage) {
+        app.refs.iconPreviewPage.removeEventListener('scroll', app._onGridScroll);
+      }
+      app._onGridScroll = null;
     };
 
     // Build the whole module subtree into `container` (equivalent of MM's getDom()). Called once at

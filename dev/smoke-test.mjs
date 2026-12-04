@@ -65,14 +65,22 @@ const app = window.ESP8x8.createApp(window.document.getElementById('root'), api,
   await until(() => !!q('.currentIconPreview .iconPreview'), 'current icon preview');
   check('current icon preview shown', !!q('.currentIconPreview .iconPreview'));
 
-  // 2. pagination: next page enabled (emoji has 38 -> >1 page), advance, prev re-enabled.
-  const next = q('.catIcons .pageNav-action:last-of-type');
-  check('next button enabled on page 0', next && next.disabled === false);
-  next.click();
-  await sleep(60);
-  check('page 2 shows 12 previews', gridPreviews().length === 12);
-  const prev = q('.catIcons .pageNav-action:first-of-type');
-  check('prev button enabled on page 1', prev && prev.disabled === false);
+  // 2. infinite scroll: no chevrons; loading the next slice APPENDS more previews (emoji has 38).
+  check('no pagination chevrons present', qa('.pageNav-action').length === 0);
+  const firstName = gridPreviews()[0]._icon.name;
+  app.loadNextSlice();
+  await until(() => gridPreviews().length === 24, 'second slice appended');
+  check('next slice appends (12 -> 24)', gridPreviews().length === 24);
+  check('append preserves earlier tiles', gridPreviews()[0]._icon.name === firstName);
+  // keep loading to the end; the list should stop growing at the category total (38) and mark done.
+  app.loadNextSlice();
+  await until(() => gridPreviews().length === 36, 'third slice appended');
+  app.loadNextSlice();
+  await until(() => app.prop.allLoaded, 'all icons loaded');
+  check('stops at category total (38)', gridPreviews().length === 38 && app.prop.allLoaded);
+  app.loadNextSlice();
+  await sleep(40);
+  check('no further fetch once exhausted', gridPreviews().length === 38);
 
   // 3. search: type a name, debounced -> filtered page.
   const input = q('.searchBar');
