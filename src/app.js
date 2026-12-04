@@ -49,7 +49,8 @@
         isPowerBusy: false,
         brightness: 3,
         isBrightnessBusy: false,
-        brightnessMenuOpen: false
+        brightnessMenuOpen: false,
+        browseOpen: false
       },
       refs: {},
       iconPreviews: [],
@@ -61,6 +62,7 @@
         pause: String.fromCodePoint(0xe034),
         play: String.fromCodePoint(0xe037),
         apply: String.fromCodePoint(0xe5c8),      // arrow_forward (set / upload)
+        grid: String.fromCodePoint(0xe9b0),       // grid_view (browse icons)
         power: String.fromCodePoint(0xe8ac),      // power_settings_new
         brightnessLow: String.fromCodePoint(0xe1ad),
         brightnessMed: String.fromCodePoint(0xe1c6),
@@ -323,6 +325,9 @@
       gridEl.classList.add('selected');
       app.refs.selectedGridEl = gridEl;
       app.renderTopPanel();
+      // Picking an icon dismisses the (mobile) browse page so the new-vs-current comparison shows.
+      // No-op on desktop, where the browse content is always inline.
+      app.closeBrowse();
     };
     app.clearSelection = function () {
       if (app.prop.isSaving) return;
@@ -332,6 +337,17 @@
         app.refs.selectedGridEl = null;
       }
       app.renderTopPanel();
+    };
+
+    // --- browse page (mobile: full-screen overlay holding search + categories + icon grid) --------
+    // Desktop/mirror ignore browseOpen entirely — CSS keeps the browse panel inline there.
+    app.openBrowse = function () {
+      app.prop.browseOpen = true;
+      if (app.refs.moduleDiv) app.refs.moduleDiv.classList.add('browse-open');
+    };
+    app.closeBrowse = function () {
+      app.prop.browseOpen = false;
+      if (app.refs.moduleDiv) app.refs.moduleDiv.classList.remove('browse-open');
     };
 
     // --- DOM builders -----------------------------------------------------------------------------
@@ -453,6 +469,55 @@
       app.refs.topPanel = topDiv;
       app.renderTopPanel();
       return topDiv;
+    };
+
+    // Bottom-center pill on the main page (mobile only) that opens the browse page.
+    app.buildBrowseButton = function () {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'browseTrigger';
+      var glyph = document.createElement('span');
+      glyph.className = 'browseTrigger-icon material-symbols-outlined';
+      glyph.textContent = app.ICONS.grid;
+      var label = document.createElement('span');
+      label.className = 'browseTrigger-label';
+      label.textContent = 'Browse';
+      btn.appendChild(glyph);
+      btn.appendChild(label);
+      btn.onclick = app.openBrowse;
+      app.refs.browseButton = btn;
+      return btn;
+    };
+
+    // Top row of the browse page (mobile only): the search bar fills the row with the close button
+    // at its right end, so the close sits in the same top-right corner as the brightness button.
+    // On desktop this row is `display:contents` (see CSS) so the search returns to the normal flow
+    // and the close stays hidden.
+    app.buildBrowseTopRow = function () {
+      var row = document.createElement('div');
+      row.className = 'browseTopRow';
+      row.appendChild(app.buildSearchBar());
+      var closeBtn = app.buildIconButton({
+        icon: app.ICONS.close,
+        outlined: true,                 // same font variant as the brightness button
+        extraClass: 'browseClose',
+        onClick: app.closeBrowse
+      });
+      row.appendChild(closeBtn);
+      app.refs.browseTopRow = row;
+      return row;
+    };
+
+    // Wraps the search+close row, category nav, and icon grid. Inline on desktop (`display:contents`),
+    // a full-screen overlay on mobile.
+    app.buildBrowsePanel = function () {
+      var panel = document.createElement('div');
+      panel.className = 'browsePanel';
+      panel.appendChild(app.buildBrowseTopRow());
+      panel.appendChild(app.buildCatNavBar());
+      panel.appendChild(app.buildCatIcons());
+      app.refs.browsePanel = panel;
+      return panel;
     };
 
     app.renderTopPanel = function () {
@@ -630,11 +695,13 @@
       } else {
         moduleDiv.appendChild(app.buildBrightnessButton());
         moduleDiv.appendChild(app.buildBrightnessMenu());
-        moduleDiv.appendChild(app.buildSearchBar());
         moduleDiv.appendChild(app.buildTopPanel());
-        moduleDiv.appendChild(app.buildCatNavBar());
-        moduleDiv.appendChild(app.buildCatIcons());
+        moduleDiv.appendChild(app.buildBrowseButton());
+        moduleDiv.appendChild(app.buildBrowsePanel());
       }
+
+      // Re-assert the browse-open state across full rebuilds (categories load / error retry).
+      if (app.prop.browseOpen) moduleDiv.classList.add('browse-open');
 
       container.innerHTML = '';
       container.appendChild(moduleDiv);

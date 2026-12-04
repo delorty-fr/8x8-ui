@@ -460,6 +460,21 @@
   font-weight: 600;
 }
 
+/* --- Browse-page scaffold (desktop/mirror keep today's inline layout) ------------------
+   The DOM now groups the search bar, category nav, and icon grid inside `.browsePanel`,
+   placed after the top panel. On desktop the wrapper dissolves (`display:contents`) so its
+   children become direct flex items of `.MM8x8` again, and `order` on the search lifts it
+   back above the top panel — restoring the original order (search -> current image ->
+   categories -> grid). The mobile-only chrome (Browse pill + page header) stays hidden. */
+.browsePanel,
+.browseTopRow { display: contents; }
+.searchBarWrapper { order: -1; }
+/* Scope with .MM8x8 so these stay hidden on desktop even if a host re-declares `.iconButton`
+   after this file (e.g. a stale MMM-8x8.css duplicate on the MagicMirror) — otherwise that
+   `.iconButton { display: flex }` would un-hide the close button between the image and categories. */
+.MM8x8 .browseTrigger,
+.MM8x8 .browseClose { display: none; }
+
 /* --- Responsive layer: phones / narrow viewports --------------------------------------
    MM's panel is tuned for a big wall-mounted screen (40px padding, 150px category buttons,
    24px "medium" cells). Tighten everything for small screens so the UI is comfortable on a
@@ -467,8 +482,12 @@
 @media (max-width: 640px) {
   .MM8x8 {
     padding: 16px 12px;
-    /* Use the dynamic viewport unit so mobile browser chrome doesn't clip the panel. */
-    height: 100dvh;
+    /* Dynamic viewport unit so mobile browser chrome doesn't clip the panel. The base rule sets
+       `height: 100vh !important`, so this needs !important to win; border-box keeps the 16px padding
+       INSIDE that height instead of adding to it — otherwise the panel overflows the viewport by
+       ~32px and the bottom-anchored Browse pill falls off the screen. */
+    height: 100dvh !important;
+    box-sizing: border-box;
   }
 
   /* Smaller LEDs so a full 8x8 preview + several per row fit a narrow screen. */
@@ -481,7 +500,9 @@
   .currentIconPreview { margin: 14px 0; }
 
   .catNavBarWrapper { margin: 18px 0; }
-  .catNavBar > button { width: auto; padding: 0.6rem 1rem; font-size: 0.9rem; }
+  /* All buttons share the active weight (600) so selecting a category doesn't bolden-and-widen it,
+     which was shifting the row. The active one is distinguished by the green fill, not weight. */
+  .catNavBar > button { width: auto; padding: 0.6rem 1rem; font-size: 0.9rem; font-weight: 600; }
 
   .searchBarField { width: 100%; }
 
@@ -491,6 +512,101 @@
   /* Keep the brightness popup on-screen (don't let it overflow the right edge). */
   .brightness-action { margin: 20px; }
   .brightness-menu { top: 72px; right: 20px; transform: none; }
+
+  /* ---- Mobile main page: just the current/selected image, centered, + a Browse pill ----
+     The search, categories, and icon grid move off this page into the browse overlay below. */
+  .top-panel { flex: 1 1 auto; padding-bottom: 84px; }
+
+  /* New image selected: stack it over the current one (new top, current bottom) with the
+     apply button between them, its arrow rotated to point down from new -> current. */
+  .top-panel.has-selection { flex-direction: column; gap: 18px; }
+  .top-panel.has-selection .upload-action { transform: rotate(90deg); }
+  /* Clear-x (deselect) is centred on the new image's top-right corner, so it half-covers the image
+     (the top and right edges each bisect the button). Offsets = the image's margins inside the
+     column (14px currentIconPreview + 4px iconPreview = 18px top; 4px right). */
+  .top-panel.has-selection .selectedColumn .clearSelection-action {
+    top: 18px;
+    right: 4px;
+    left: auto;
+    transform: translate(50%, -50%);
+    z-index: 2;
+  }
+
+  /* Bottom-center pill that opens the browse page. (.MM8x8-scoped to match the stronger desktop
+     hide rule above so it still wins here.) */
+  .MM8x8 .browseTrigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    /* Fixed to the viewport (not the panel) so it always sits above the bottom edge regardless of
+       the panel's height, and clears the phone's home indicator via the safe-area inset. */
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 10;
+    padding: 12px 22px;
+    border: none;
+    border-radius: 999px;
+    background: #2cde73;
+    color: #0a3d20;
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.10),
+      0 10px 28px rgba(44, 222, 115, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+  }
+  .browseTrigger:hover { filter: brightness(0.97); }
+  .browseTrigger:active { transform: translateX(-50%) scale(0.97); }
+  .browseTrigger-icon { font-size: 1.3rem; }
+
+  /* ---- Browse page: full-screen overlay sliding up from the bottom ---------------------- */
+  .browsePanel {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: #fff;
+    /* 20px top/sides so the close button in the top row lines up with the brightness button. */
+    padding: 20px 20px calc(12px + env(safe-area-inset-bottom));
+    transform: translateY(100%);
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  .MM8x8.browse-open .browsePanel { transform: translateY(0); }
+  /* Undo the desktop lift so the page header stays first inside the overlay. */
+  .searchBarWrapper { order: 0; }
+
+  /* Top row: search fills it, the close button sits at the right (same corner as brightness). */
+  .browseTopRow {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    flex: 0 0 auto;
+    margin-bottom: 8px;
+  }
+  .browseTopRow .searchBarWrapper { flex: 1; margin: 0; }
+  /* Close button: default icon-button look = identical style/size to the brightness button.
+     (.MM8x8-scoped to match the stronger desktop hide rule.) */
+  .MM8x8 .browseClose { display: flex; flex: 0 0 auto; }
+
+  /* Browse grid: smaller LEDs laid out in a tidy 2-column grid (instead of the single wide column
+     the flex-wrap collapsed to once the page chevrons ate the width). */
+  .browsePanel { --pixel-s: 8px; }
+  .browsePanel .iconPreviewPage {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    justify-items: center;
+    align-content: start;
+    gap: 10px;
+  }
+  /* Give the grid more room by trimming the page-nav chevrons on the browse page. */
+  .browsePanel .catIcons > .pageNav-action { font-size: 2rem; }
 }
 
 /* Very small phones: shrink the medium (current/selected) preview a touch more. */

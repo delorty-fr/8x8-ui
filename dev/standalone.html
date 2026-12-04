@@ -4,38 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>8x8-ui — standalone dev harness</title>
-  <link rel="stylesheet" href="../styles/material-symbols.css">
-  <link rel="stylesheet" href="../styles/8x8.css">
-  <link rel="stylesheet" href="../styles/spinkit.css">
   <style>
-    html, body { margin: 0; background: #ddd; }
-    /* A phone-sized frame toggle to eyeball the responsive layout; click the button. */
-    #frame { max-width: 100%; }
-    #frame.phone { max-width: 390px; margin: 0 auto; box-shadow: 0 0 0 100vmax #bbb; }
+    html, body { margin: 0; height: 100%; background: #ddd; }
     #devbar { position: fixed; z-index: 999; top: 8px; left: 8px; display: flex; gap: 6px; }
     #devbar button { font: 12px/1 system-ui, sans-serif; padding: 6px 10px; border-radius: 6px; border: 1px solid #999; background: #fff; cursor: pointer; }
+
+    /* The app runs inside an iframe so its OWN width is a real viewport — that is what the
+       responsive @media (max-width: 640px) rules key off. (Narrowing a plain element, as the old
+       harness did, never fires viewport media queries, so the mobile layout never appeared.) */
+    #appFrame { display: block; border: 0; width: 100%; height: 100vh; background: #fff; }
+    #appFrame.phone {
+      width: 390px; height: 800px; margin: 24px auto; border-radius: 28px;
+      box-shadow: 0 0 0 100vmax #bbb, 0 12px 40px rgba(0, 0, 0, 0.35);
+    }
   </style>
 </head>
 <body>
   <div id="devbar">
     <button id="toggleFrame">Toggle phone width</button>
   </div>
-  <div id="frame">
-    <div id="root"></div>
-  </div>
+  <iframe id="appFrame" src="_frame.html" title="8x8-ui preview"></iframe>
 
-  <script src="../src/renderer.js"></script>
-  <script src="../src/app.js"></script>
-  <script src="sample-icons.js"></script>
-  <script src="mock-adapter.js"></script>
   <script>
-    var api = window.makeMockApi({ latency: 250 });
-    var appHandle = window.ESP8x8.createApp(document.getElementById('root'), api, {
-      iconsPerPage: 12,
-      log: function () { console.log.apply(console, ['[8x8-ui]'].concat([].slice.call(arguments))); }
-    });
     document.getElementById('toggleFrame').onclick = function () {
-      document.getElementById('frame').classList.toggle('phone');
+      document.getElementById('appFrame').classList.toggle('phone');
     };
   </script>
 </body>
