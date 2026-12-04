@@ -74,4 +74,4 @@ npm test             # headless flow test: load → grid → paginate → search
 open dev/standalone.html   # eyeball it (mock backend; "Toggle phone width" checks the responsive layer)
 ```
 
-MIT Licensed · Yoann Delort
+MIT Licensed
